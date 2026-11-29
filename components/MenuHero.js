@@ -39,7 +39,7 @@ export default function MenuHero() {
         <img src="/images/wallpaper.webp" alt="Pizza, burgers and garlic bread at Crave Pizza & Grill" className="h-full w-full object-cover object-center" />
       </div>
 
-      <div className="mx-auto -mt-12 max-w-6xl px-4 sm:-mt-16">
+      <div className="mx-auto -mt-12 max-w-6xl px-4 sm:-mt-16 relative">
         <div className="overflow-hidden rounded-2xl bg-white shadow-xl">
           <div className="p-5 sm:p-7">
             <div className="flex items-start justify-between gap-4">

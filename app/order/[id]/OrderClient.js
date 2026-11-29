@@ -15,6 +15,26 @@ const STEPS = {
 export default function OrderClient({ id }) {
   const [order, setOrder] = useState(null);
   const [error, setError] = useState("");
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState("");
+
+  async function payNow() {
+    setPaying(true);
+    setPayError("");
+    try {
+      const response = await fetch(`/api/orders/${id}`, { method: "POST" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.checkoutUrl) {
+        setPayError(data.error || "Payment could not be started. Please call the shop.");
+        setPaying(false);
+        return;
+      }
+      window.location.href = data.checkoutUrl;
+    } catch {
+      setPayError("We could not reach the payment page. Please try again.");
+      setPaying(false);
+    }
+  }
 
   useEffect(() => {
     let stop = false;
@@ -42,6 +62,7 @@ export default function OrderClient({ id }) {
 
   const steps = STEPS[order.fulfilment];
   const cancelled = order.status === "cancelled";
+  const awaitingPayment = order.status === "awaiting-payment" || (order.payment.method === "card" && (order.payment.status === "pending" || order.payment.status === "expired"));
   const currentIndex = steps.findIndex(([key]) => key === order.status);
 
   return (
@@ -53,7 +74,17 @@ export default function OrderClient({ id }) {
           {order.fulfilment === "delivery" ? "Delivery" : "Collection"} · Placed {new Date(order.createdAt).toLocaleString("en-GB", { timeZone: "Europe/London", dateStyle: "medium", timeStyle: "short" })}
         </p>
 
-        {cancelled ? (
+        {awaitingPayment && !cancelled ? (
+          <div className="mt-6 rounded-lg bg-amber-50 p-4">
+            <p className="text-sm font-bold text-amber-900">Your card payment has not been completed, so this order has not been sent to the shop yet.</p>
+            <p className="mt-1 text-sm text-amber-800">If your card was declined, no money was taken. You can try again with the same card or a different one.</p>
+            {payError && <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{payError}</p>}
+            <button type="button" onClick={payNow} disabled={paying} className="mt-3 w-full rounded-md bg-[#e8322f] px-6 py-3.5 text-sm font-bold uppercase tracking-wide text-white hover:opacity-90 disabled:opacity-50">
+              {paying ? "Opening secure payment..." : `Pay ${formatPence(order.totalPence)} now`}
+            </button>
+            <p className="mt-2 text-center text-xs text-amber-800">Rather pay cash? Call us on {site.phoneDisplay} and we will change this order for you.</p>
+          </div>
+        ) : cancelled ? (
           <p className="mt-6 rounded-lg bg-red-50 p-4 text-sm font-semibold text-red-700">
             This order was cancelled. Please call us on {site.phoneDisplay} if you have any questions.
           </p>
@@ -92,7 +123,7 @@ export default function OrderClient({ id }) {
           <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatPence(order.subtotalPence)}</dd></div>
           {order.deliveryFeePence > 0 && <div className="flex justify-between"><dt>Delivery</dt><dd>{formatPence(order.deliveryFeePence)}</dd></div>}
           <div className="flex justify-between text-lg font-extrabold"><dt>Total</dt><dd>{formatPence(order.totalPence)}</dd></div>
-          <div className="flex justify-between text-neutral-600"><dt>Payment</dt><dd>{order.payment.method === "card" ? "Paid by card" : order.fulfilment === "delivery" ? "Cash on delivery" : "Cash on collection"}</dd></div>
+          <div className="flex justify-between text-neutral-600"><dt>Payment</dt><dd>{order.payment.method === "card" ? (order.payment.status === "paid" || order.payment.status === "demo-paid" ? "PAID - by card" : "NOT PAID - card payment not completed") : order.fulfilment === "delivery" ? "NOT PAID - cash on delivery" : "NOT PAID - cash on collection"}</dd></div>
         </dl>
       </div>
 

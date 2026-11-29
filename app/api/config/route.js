@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   return json({
     cardEnabled: cardMode() !== "off",
+    cardProvider: cardMode() === "stripe" ? "stripe" : cardMode() === "demo" ? "demo" : null,
     open: isOpenAt(),
     nextOpening: nextOpeningText(),
     deliveryFeePence: orderConfig.deliveryFeePence,

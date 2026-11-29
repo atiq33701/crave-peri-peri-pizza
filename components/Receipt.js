@@ -31,8 +31,8 @@ export default function Receipt({ order }) {
       <div style={{ display: "flex", justifyContent: "space-between" }}><span>Subtotal</span><span>{formatPence(order.subtotalPence)}</span></div>
       {order.deliveryFeePence > 0 && <div style={{ display: "flex", justifyContent: "space-between" }}><span>Delivery</span><span>{formatPence(order.deliveryFeePence)}</span></div>}
       <div style={{ display: "flex", justifyContent: "space-between", fontWeight: "bold", fontSize: "15px" }}><span>TOTAL</span><span>{formatPence(order.totalPence)}</span></div>
-      <div style={{ fontWeight: "bold", marginTop: "4px" }}>
-        {order.payment.method === "card" ? `PAID BY CARD${order.payment.last4 ? ` (**** ${order.payment.last4})` : ""}` : "CASH - COLLECT PAYMENT"}
+      <div style={{ fontWeight: "bold", fontSize: "14px", marginTop: "4px" }}>
+        {order.payment.method === "card" ? "*** PAID BY CARD ***" : "*** NOT PAID - CASH ***"}
       </div>
       <hr style={{ border: 0, borderTop: "1px dashed #000", margin: "6px 0" }} />
       <div style={{ fontWeight: "bold" }}>{order.customer.name}</div>

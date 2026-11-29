@@ -7,7 +7,6 @@ import { Banknote, CreditCard, Lock, Percent } from "lucide-react";
 import { useCart, optionSummary } from "@/components/CartProvider";
 import ClosedBanner from "@/components/ClosedBanner";
 import { useShopStatus } from "@/components/useShopStatus";
-import { checkCard } from "@/components/cardCheck";
 import { formatPence } from "@/lib/menuData";
 import { orderConfig } from "@/lib/config";
 
@@ -38,8 +37,8 @@ export default function CheckoutClient() {
   }, []);
   const [method, setMethod] = useState("cash");
   const [cardEnabled, setCardEnabled] = useState(false);
+  const [cardProvider, setCardProvider] = useState(null);
   const [customer, setCustomer] = useState({ name: "", phone: "", email: "", address: "", town: "Mansfield", postcode: "", notes: "" });
-  const [card, setCard] = useState({ name: "", number: "", expiry: "", cvc: "" });
   const [honeypot, setHoneypot] = useState("");
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState("");
@@ -48,7 +47,10 @@ export default function CheckoutClient() {
   useEffect(() => {
     fetch("/api/config", { cache: "no-store" })
       .then((r) => r.json())
-      .then((c) => setCardEnabled(Boolean(c.cardEnabled)))
+      .then((c) => {
+        setCardEnabled(Boolean(c.cardEnabled));
+        setCardProvider(c.cardProvider || null);
+      })
       .catch(() => {});
   }, []);
 
@@ -59,12 +61,6 @@ export default function CheckoutClient() {
     setCustomer((c) => ({ ...c, [key]: event.target.value }));
     setErrors((e) => ({ ...e, [key]: undefined }));
   };
-  const setCardField = (key, format) => (event) => {
-    const value = format ? format(event.target.value) : event.target.value;
-    setCard((c) => ({ ...c, [key]: value }));
-    setErrors((e) => ({ ...e, [`card-${key}`]: undefined }));
-  };
-
   function validate() {
     const found = {};
     if (customer.name.trim().length < 2) found.name = "Please enter your name.";
@@ -76,18 +72,13 @@ export default function CheckoutClient() {
       if (customer.town.trim().length < 2) found.town = "Please enter your town.";
       if (!/^[A-Za-z]{1,2}\d[A-Za-z\d]?\s?\d[A-Za-z]{2}$/.test(customer.postcode.trim())) found.postcode = "Please enter a valid UK postcode.";
     }
-    let cardResult = null;
-    if (method === "card") {
-      cardResult = checkCard(card);
-      for (const [key, message] of Object.entries(cardResult.errors)) found[`card-${key}`] = message;
-    }
-    return { found, cardResult };
+    return { found };
   }
 
   async function submit(event) {
     event.preventDefault();
     setFormError("");
-    const { found, cardResult } = validate();
+    const { found } = validate();
     setErrors(found);
     if (Object.keys(found).length) {
       setFormError("Please fix the highlighted details.");
@@ -105,8 +96,9 @@ export default function CheckoutClient() {
           fulfilment,
           customer,
           lines: items.map((l) => ({ itemId: l.itemId, selections: l.selections, qty: l.qty })),
-          // Only the brand and last 4 digits are sent. The full card number never leaves this form.
-          payment: method === "card" ? { method: "card", card: { last4: cardResult.last4, brand: cardResult.brand } } : { method: "cash" },
+          // Card details are never entered on this website: card customers are sent
+          // to Stripe's own secure payment page after the order is created.
+          payment: { method },
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -120,6 +112,11 @@ export default function CheckoutClient() {
         localStorage.setItem("crave_last_order", data.id);
       } catch {}
       clear();
+      if (data.checkoutUrl) {
+        // Go to Stripe's secure page to pay; Stripe returns the customer to /order/[id].
+        window.location.href = data.checkoutUrl;
+        return;
+      }
       router.push(`/order/${data.id}`);
     } catch {
       setFormError("We could not reach the shop. Please check your connection and try again.");
@@ -209,22 +206,13 @@ export default function CheckoutClient() {
             </div>
 
             {method === "card" && cardEnabled && (
-              <div className="mt-4 space-y-4 rounded-lg bg-neutral-50 p-4">
-                <p className="flex items-center gap-2 text-xs font-semibold text-neutral-600"><Lock size={14} /> Your card is checked securely. We never store your card number.</p>
-                <Field label="Name on card" required error={errors["card-name"]}>
-                  <input className={inputClass(errors["card-name"])} value={card.name} onChange={setCardField("name")} autoComplete="cc-name" />
-                </Field>
-                <Field label="Card number" required error={errors["card-number"]}>
-                  <input className={inputClass(errors["card-number"])} value={card.number} onChange={setCardField("number", (v) => v.replace(/\D/g, "").slice(0, 19).replace(/(.{4})/g, "$1 ").trim())} inputMode="numeric" autoComplete="cc-number" placeholder="1234 5678 9012 3456" />
-                </Field>
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="Expiry (MM/YY)" required error={errors["card-expiry"]}>
-                    <input className={inputClass(errors["card-expiry"])} value={card.expiry} onChange={setCardField("expiry", (v) => { const d = v.replace(/\D/g, "").slice(0, 4); return d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d; })} inputMode="numeric" autoComplete="cc-exp" placeholder="MM/YY" />
-                  </Field>
-                  <Field label="Security code" required error={errors["card-cvc"]}>
-                    <input className={inputClass(errors["card-cvc"])} value={card.cvc} onChange={setCardField("cvc", (v) => v.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" autoComplete="cc-csc" placeholder="123" />
-                  </Field>
-                </div>
+              <div className="mt-4 rounded-lg bg-neutral-50 p-4">
+                <p className="flex items-start gap-2 text-xs font-semibold leading-relaxed text-neutral-600">
+                  <Lock size={14} className="mt-0.5 shrink-0" />
+                  {cardProvider === "stripe"
+                    ? "When you place the order you'll be taken to Stripe's secure payment page to enter your card details. Your card is checked by Stripe and your bank - if it is declined or has no money available, no payment is taken and the order is not sent to the shop. We never see or store your card number."
+                    : "Card payment runs in test mode on this copy of the site."}
+                </p>
               </div>
             )}
           </section>
@@ -257,7 +245,7 @@ export default function CheckoutClient() {
           {!open && <p className="mt-4 rounded-md bg-red-100 p-3 text-sm font-semibold">We&apos;re closed right now. Online ordering resumes {next}.</p>}
 
           <button type="submit" disabled={busy || !open} className="mt-4 w-full rounded-md bg-[#e8322f] px-6 py-3.5 text-sm font-bold uppercase tracking-wide text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
-            {busy ? "Placing your order..." : method === "card" ? `Pay ${formatPence(total)} and place order` : `Place order ${formatPence(total)}`}
+            {busy ? "Placing your order..." : method === "card" ? `Continue to secure payment ${formatPence(total)}` : `Place order ${formatPence(total)}`}
           </button>
           <Link href="/cart" className="mt-3 block text-center text-sm font-semibold underline">Back to cart</Link>
         </aside>

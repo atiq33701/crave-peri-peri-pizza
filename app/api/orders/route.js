@@ -2,8 +2,8 @@ import crypto from "crypto";
 import { json, rateLimited, clientIp } from "@/lib/http";
 import { priceBasket } from "@/lib/pricing";
 import { isOpenAt, nextOpeningText } from "@/lib/hours";
-import { saveOrder } from "@/lib/store";
-import { takeCardPayment, cardMode } from "@/lib/payments";
+import { saveOrder, updateOrder, recordCustomerFromOrder } from "@/lib/store";
+import { takeCardPayment, cardMode, createStripeCheckout } from "@/lib/payments";
 import { sendReceiptEmail } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
@@ -76,28 +76,27 @@ export async function POST(request) {
 
   const id = crypto.randomBytes(12).toString("hex");
   const number = `CR-${(parseInt(id.slice(0, 7), 16) % 90000) + 10000}`;
+  const mode = cardMode();
 
-  let payment = { method: "cash", status: "cash-due" };
-  if (method === "card") {
-    const result = await takeCardPayment({ amountPence: basket.totalPence, orderId: id, card: body.payment.card });
-    if (!result.ok) {
-      // Payment failed: no order is created.
-      return json({ error: result.error || "Your card payment was not accepted.", field: "payment" }, 402);
-    }
-    payment = {
-      method: "card",
-      status: result.demo ? "demo-paid" : "paid",
-      reference: result.reference,
-      last4: clean(body.payment.card?.last4, 4).replace(/\D/g, ""),
-      brand: clean(body.payment.card?.brand, 20),
-    };
+  // Cash: the order goes straight to the shop, marked NOT PAID.
+  // Card (Stripe): the order is saved as "awaiting-payment" and only reaches the
+  // shop once Stripe confirms the money. Card (demo): paid instantly, for testing.
+  let payment = { method: "cash", status: "not-paid" };
+  let status = "received";
+  if (method === "card" && mode === "demo") {
+    const result = await takeCardPayment({ orderId: id });
+    if (!result.ok) return json({ error: result.error || "Your card payment was not accepted.", field: "payment" }, 402);
+    payment = { method: "card", status: "demo-paid", reference: result.reference };
+  } else if (method === "card") {
+    payment = { method: "card", status: "pending" };
+    status = "awaiting-payment";
   }
 
   const now = new Date().toISOString();
   const order = {
     id,
     number,
-    status: "received",
+    status,
     fulfilment,
     customer,
     lines: basket.lines,
@@ -114,6 +113,21 @@ export async function POST(request) {
   } catch (error) {
     console.error("Could not save order", error);
     return json({ error: "We could not save your order. Please try again or call us." }, 500);
+  }
+
+  recordCustomerFromOrder(order).catch(() => {});
+
+  if (method === "card" && mode === "stripe") {
+    try {
+      const origin = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+      const session = await createStripeCheckout({ order, origin });
+      await updateOrder(id, { payment: { ...payment, sessionId: session.sessionId } });
+      return json({ id, number, checkoutUrl: session.url }, 201);
+    } catch (error) {
+      console.error("Could not start Stripe payment", error);
+      await updateOrder(id, { status: "cancelled", payment: { ...payment, status: "failed" } }).catch(() => {});
+      return json({ error: "Card payment could not be started. Please try again or choose cash.", field: "payment" }, 502);
+    }
   }
 
   sendReceiptEmail(order).catch(() => {});
