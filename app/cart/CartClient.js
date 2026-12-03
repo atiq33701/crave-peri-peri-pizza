@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { useCart, optionSummary } from "@/components/CartProvider";
 import ClosedBanner from "@/components/ClosedBanner";
+import ViewOrderButton from "@/components/ViewOrderButton";
 import { useShopStatus } from "@/components/useShopStatus";
 import { formatPence } from "@/lib/menuData";
 
@@ -21,6 +22,7 @@ export default function CartClient() {
         <Link href="/" className="mt-6 inline-block rounded-md bg-brand px-7 py-3.5 text-sm font-bold text-white hover:opacity-90">
           Browse the Menu
         </Link>
+        <ViewOrderButton className="mx-auto mt-4 max-w-xs" />
       </div>
     );
   }
@@ -81,6 +83,8 @@ export default function CartClient() {
             <button type="button" onClick={clear} className="font-semibold text-neutral-500 hover:underline">Empty cart</button>
           </div>
         </div>
+
+        <ViewOrderButton className="mt-4" />
       </div>
     </>
   );

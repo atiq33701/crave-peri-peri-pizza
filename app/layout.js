@@ -3,6 +3,7 @@ import "./globals.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import BottomNav from "@/components/BottomNav";
+import AdminFloatButton from "@/components/AdminFloatButton";
 import { site } from "@/app/site";
 import { CartProvider } from "@/components/CartProvider";
 
@@ -39,6 +40,7 @@ export default function RootLayout({ children }) {
           <main>{children}</main>
           <Footer />
           <BottomNav />
+          <AdminFloatButton />
         </CartProvider>
       </body>
     </html>

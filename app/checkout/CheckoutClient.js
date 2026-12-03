@@ -110,6 +110,11 @@ export default function CheckoutClient() {
       }
       try {
         localStorage.setItem("crave_last_order", data.id);
+        // Keep a short list of this device's recent orders (newest first) so the
+        // cart's "View your order" button can offer them all, not just the latest.
+        const saved = JSON.parse(localStorage.getItem("crave_orders") || "[]");
+        const recent = [data.id, ...(Array.isArray(saved) ? saved : []).filter((id) => id !== data.id)].slice(0, 5);
+        localStorage.setItem("crave_orders", JSON.stringify(recent));
       } catch {}
       clear();
       if (data.checkoutUrl) {
