@@ -6,6 +6,7 @@ import { Check } from "lucide-react";
 import { formatPence } from "@/lib/menuData";
 import { optionSummary } from "@/components/CartProvider";
 import { site } from "@/app/site";
+import { whatsappLink } from "@/app/site";
 
 const STEPS = {
   delivery: [["received", "Order received"], ["preparing", "Being prepared"], ["out-for-delivery", "Out for delivery"], ["completed", "Delivered"]],
@@ -128,7 +129,9 @@ export default function OrderClient({ id }) {
       </div>
 
       <p className="mt-6 text-center text-sm">
-        Problem with your order? Call <a href={`tel:${site.phoneLink}`} className="font-bold underline">{site.phoneDisplay}</a>.
+        Problem with your order? Call <a href={whatsappLink()}
+            target="_blank"
+            rel="noopener noreferrer" className="font-bold underline">{site.phoneDisplay}</a>.
       </p>
       <p className="mt-3 text-center"><Link href="/" className="text-sm font-semibold underline">Back to the menu</Link></p>
     </div>
